@@ -1,11 +1,33 @@
 model_list:
-  - model_name: llama
-    litellm_params:
-      model: openai/llama
-      api_base: http://vllm-llama:8000/v1
-      api_key: "dummy"   # vLLM itself has no auth; the spark-net network boundary handles that
   - model_name: qwen
     litellm_params:
       model: openai/qwen
       api_base: http://vllm-qwen:8000/v1
-      api_key: "dummy"
+      api_key: "dummy"   # vLLM itself has no auth; the spark-net network boundary handles that
+
+  # Llama is opt-in (RUN_LLAMA=1 ./02-run-vllm.sh) and off by default - only Qwen4-35B-A3B
+  # runs out of the box. Uncomment this block once Llama is actually running, otherwise
+  # LiteLLM's own health check against an unreachable backend can be noisy on startup.
+  # - model_name: llama
+  #   litellm_params:
+  #     model: openai/llama
+  #     api_base: http://vllm-llama:8000/v1
+  #     api_key: "dummy"
+
+general_settings:
+  # Lets LiteLLM attribute GUI spend per actual logged-in Open WebUI person, even though
+  # Open WebUI itself connects with one shared service key (see docker-compose.override.yml).
+  # Open WebUI forwards these headers when ENABLE_FORWARD_USER_INFO_HEADERS=True is set on
+  # it - exact schema (header_name + litellm_user_role) confirmed verbatim against
+  # LiteLLM's own docs (docs.litellm.ai/docs/tutorials/openweb_ui), the free alternative
+  # to LiteLLM's Enterprise-only JWT/SSO attribution path.
+  #
+  # Known rough edge (community-reported, unconfirmed whether fixed in your LiteLLM
+  # version): some users report these headers not reliably showing up in spend logs -
+  # test this against your actual Open WebUI traffic (06-smoke-test.sh won't catch it,
+  # it bypasses Open WebUI) before relying on it for real per-person billing decisions.
+  user_header_mappings:
+    - header_name: "X-OpenWebUI-User-Id"
+      litellm_user_role: "internal_user"
+    - header_name: "X-OpenWebUI-User-Email"
+      litellm_user_role: "internal_user"

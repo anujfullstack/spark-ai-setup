@@ -1,0 +1,20 @@
+:8443 {
+	# API + LiteLLM admin UI (https://<host>:8443/ui) - what API users and admins hit.
+	# Default: Caddy's own locally-trusted CA (self-signed). Works with zero cert
+	# setup, but colleagues' clients must trust Caddy's root CA the first time -
+	# print it with: docker compose exec caddy cat /data/caddy/pki/authorities/local/root.crt
+	tls internal
+
+	# If Rexel has a real internal CA, drop cert.pem/key.pem under ./certs/ and
+	# swap the line above for:
+	#   tls /certs/cert.pem /certs/key.pem
+
+	reverse_proxy litellm:4000
+}
+
+:8444 {
+	# Open WebUI - the shared chat GUI for the 5-7 colleagues. Separate port from
+	# :8443 on purpose, so its own routes never collide with LiteLLM's /ui admin path.
+	tls internal
+	reverse_proxy open-webui:8080
+}

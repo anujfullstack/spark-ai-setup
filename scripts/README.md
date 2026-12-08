@@ -7,16 +7,29 @@ chmod +x *.sh          # git preserves the executable bit, but chmod again if it
 ./run_all.sh
 ```
 
-That runs, in order: hardware discovery (00) → Docker/NVIDIA toolkit install (01) →
-vLLM containers for Llama + Qwen (02) → LiteLLM Proxy, the per-person API front door
-(03). It pauses once after discovery so you can sanity-check the hardware output before
-anything installs.
+That runs, in order: hardware discovery (00) → Docker/NVIDIA toolkit install (01) → vLLM
+with Qwen4-35B-A3B (02, auto-detected - see its header comment; `RUN_LLAMA=1` adds Llama
+too, off by default) → LiteLLM Proxy, the per-person API gateway (03) → Caddy TLS on
+:8443 (04) → Open WebUI, the shared chat GUI, on :8444 (07; `SKIP_GUI=1` to skip). It
+pauses once after discovery so you can sanity-check the hardware output before anything
+installs.
 
-Read `../SPARK_LLM_SETUP.md` section 8 first - it explains *why* the pieces fit together
-this way, not just the commands.
+After that, issue and verify API keys (one per colleague, never shared):
+```bash
+./05-issue-key.sh <their-name> 50 90d    # prints a key scoped to qwen
+./06-smoke-test.sh <the-key-it-printed>  # confirms it actually works end-to-end
+```
 
-**Before running:** a Hugging Face token (`export HUGGING_FACE_HUB_TOKEN=hf_...`) if you
-want the gated Llama model pulled automatically, and possibly an NGC login
-(`docker login nvcr.io`) if the vLLM image pull is rejected as unauthorized. Both are
-your own accounts to create - the scripts print exactly what's needed if either is
-missing rather than failing silently.
+And create each colleague an Open WebUI account at `https://<spark-hostname>:8444`
+(Settings → Admin Panel → Users → Add User) if they'd rather chat than call the API.
+
+Read `../README.md` for the full install/usage guide, and `../SPARK_LLM_SETUP.md` section
+8 for *why* the pieces fit together this way (including the evidence behind each
+decision - Qwen4's real repo/size, LM Studio vs Open WebUI, LiteLLM's documented
+features), not just the commands.
+
+**Before running:** a Hugging Face token (`export HUGGING_FACE_HUB_TOKEN=hf_...`) only if
+you set `RUN_LLAMA=1` (Qwen4-35B-A3B itself is open, no token needed), and possibly an
+NGC login (`docker login nvcr.io`) if the vLLM image pull is rejected as unauthorized.
+Both are your own accounts to create - the scripts print exactly what's needed if either
+is missing rather than failing silently.

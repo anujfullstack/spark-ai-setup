@@ -1,10 +1,11 @@
 # Spark AI Box — Local Llama + Qwen Setup Plan
 
-Status: **RDP access confirmed (08 Dec 2026).** Moving straight to a multi-user API setup
-(§8) since the requirement is now explicitly "people can come and use this via API," not
-just a solo prototype. Hardware/OS still need confirming on the box itself — run the
-commands at the top of §8 first and fill in the `[CONFIRM]` marks below before picking
-exact model sizes.
+Status: **RDP access confirmed (08 Dec 2026). Hardware confirmed (08 Dec 2026): NVIDIA
+DGX Spark, 128GB unified LPDDR5x.** Moving straight to a multi-user API setup (§8) since
+the requirement is explicitly "people can come and use this via API, professionally," not
+just a solo prototype. OS/driver/disk specifics still need confirming on the box itself —
+run `00-discover.sh` (or the commands at the top of §8) and sanity-check against what's
+assumed below, but model sizing can now proceed since the memory ceiling is known.
 
 ---
 
@@ -46,11 +47,15 @@ Shared specs (128GB variant, per NVIDIA's own docs): 20-core Arm CPU (10x Cortex
 10x Cortex-A725), 5th-gen Tensor Cores with FP4 support (~1 petaFLOP AI compute), 1TB or
 4TB self-encrypting NVMe, Wi-Fi 7 / 10GbE / ConnectX-7 networking.
 
-**`[CONFIRM with Mikael before picking models`:**
-- Exact Spark model/memory config (64GB vs 128GB vs dual)
-- OS currently installed (DGX OS / Ubuntu-based is standard)
-- Whether it's single-user or will be shared with others beyond you
-- Storage available for model weights (models are 10s–100s of GB each)
+**Confirmed (08 Dec 2026): single DGX Spark, 128GB unified LPDDR5x.** That puts the
+practical ceiling at ~200B params quantized — see §3 and §8 for what's actually sized
+against this.
+
+**Still `[CONFIRM with Mikael]` — doesn't block model sizing, but confirm before go-live:**
+- OS currently installed (DGX OS / Ubuntu-based is standard) and current driver/CUDA version
+- Whether this one box is single-user or shared with others beyond you (affects §8's
+  per-key budgets)
+- Storage available for model weights (models are 10s–100s of GB each) — run `df -h`
 
 Source: [NVIDIA DGX Spark hardware overview](https://docs.nvidia.com/dgx/dgx-spark/hardware.html), [NVIDIA DGX Spark product page](https://www.nvidia.com/en-us/products/workstations/dgx-spark.md)
 
@@ -71,28 +76,54 @@ models to **vLLM**, which is what NVIDIA specifically validates for Spark.
 
 Sources: [vLLM on DGX Spark](https://vllm.ai/blog/2026-06-01-vllm-dgx-spark), [NVIDIA vLLM Spark playbook](https://build.nvidia.com/spark/vllm/overview), [NVIDIA Spark playbooks](https://build.nvidia.com/spark)
 
-**Model picks to start with** (confirm exact versions/license terms when you pull them —
-model catalogs move fast, don't hardcode a version here):
-- A **Llama** instruct model sized to fit comfortably in whatever memory §2 confirms
-  (leave headroom — don't run right at the ceiling).
-- A **Qwen** instruct model, same sizing logic. Qwen models are commonly used
-  specifically for coding/ops-adjacent tasks, which fits "checking VMs".
+**Decision (08 Dec 2026): Qwen4-35B-A3B only, Llama made opt-in.** Originally planned to
+run both side by side; explicitly decided to run Qwen4-35B-A3B alone instead, since 128GB
+is comfortably enough for it by itself and it's the model this box is actually being
+built for (coding/ops-adjacent tasks — fits "checking VMs"). Llama is still available,
+just not started by default — see `scripts/02-run-vllm.sh`'s `RUN_LLAMA=1` flag.
 
-**Candidate raised by Brice (04 Dec 2026): Qwen4-35B-A3B.** Checked, and it's real and
-recent — Alibaba's first open-weight Qwen4 release, same day. Worth taking seriously:
-- Mixture-of-Experts: 35B total params but only ~3B active per request, so it runs fast
-  despite the large total size — a good fit for Spark's memory/compute balance.
-- Apache-2.0 licensed, multimodal (text/image/video), 1M-token context window.
-- Ranked #1 among 17 open-weight models (4B-40B class) on Artificial Analysis's index;
-  specifically strong on coding/agentic benchmarks (DeepSWE v1.1) — relevant for an
-  "operations agent" use case.
-- Caveat: it's the first Qwen4 release, independent head-to-head benchmarks against
-  rivals are still thin — treat early claims as promising, not proven, until it's been
-  run against the actual use case here.
-- Alibaba has said more open-weight Qwen4 sizes are coming, unspecified — worth
-  rechecking before finalizing, in case a better-sized variant lands before you start.
+**Qwen4-35B-A3B — CONFIRMED real (08 Dec 2026, checked directly against the Hugging
+Face API, not secondary coverage).** `Qwen/Qwen4-35B-A3B` exists, public, not gated: 33
+BF16 safetensors shards, model card states **"Model size 57B params."** The "35B" figure
+in press coverage is the core transformer only — the real on-disk total also includes a
+20B n-gram embedding + 2B MTP (multi-token prediction) component, so ~56.8B params total,
+~114GB in full BF16. `Qwen/Qwen4-35B-A3B-FP8` — Qwen's **own** pre-quantized
+checkpoint — also exists: ~56.8B params, mostly FP8 (53.5B) + a small BF16 remainder
+(3.3B) → **~57-60GB on disk.** It's already post-trained/chat-ready (no separate
+base/Instruct split exists for this model — `Qwen/Qwen4-35B-A3B-Instruct` does not
+resolve on Hugging Face).
 
-Source: [Qwen4-35B-A3B release coverage](https://www.online-tech-tips.com/alibaba-qwen4-35b-a3b-open-weight-model/), [Alibaba Qwen4-35B-A3B under Apache-2.0](https://letsdatascience.com/news/alibaba-qwen-releases-open-weight-qwen4-35b-a3b-under-apache-dfa38350)
+`scripts/02-run-vllm.sh` prefers the official `-FP8` checkpoint first (confirmed real,
+smaller download, avoids trusting vLLM's generic on-the-fly FP8 quantization against this
+model's non-standard n-gram-embedding/MTP components — a newer architecture, tagged
+`qwen4_moe`, that a generic dynamic quantizer may not special-case correctly). It still
+resolves dynamically against the Hugging Face API rather than hardcoding this outright,
+as a safety net in case Qwen retags it later; `Qwen/Qwen3.6-35B-A3B[-FP8]` (confirmed to
+be a separate, real, distinct model — not the same release under different branding, as
+earlier coverage speculated) is kept as a last-resort fallback only.
+
+**Resolved: 128GB has comfortable headroom for Qwen4-35B-A3B run alone** — ~57-60GB at
+FP8, leaving **~68-70GB** for KV cache/OS. More conservative margin than earlier
+(unconfirmed) estimates suggested, not less. This only gets tight if Llama is later
+turned on alongside it at a large size — check actual on-disk weight size first in that
+case (the script prints the `du -sh` command to do that).
+
+- Mixture-of-Experts: only ~3B params active per token even though the full set is
+  loaded in memory — fast inference despite the large total size, a good fit for Spark's
+  memory-bandwidth-bound profile.
+- Apache-2.0 licensed, multimodal (text/image/video), 1M-token context window (per
+  Alibaba's own claims — not independently re-verified here).
+- Reported #1 among 17 open-weight models (4B-40B class) on Artificial Analysis's index;
+  reported strong on coding/agentic benchmarks (DeepSWE v1.1) — relevant to the "checking
+  VMs" use case, but these are early, largely self-reported numbers — validate against
+  the actual use case once running, don't take the ranking as settled.
+
+Sources: [Qwen/Qwen4-35B-A3B on Hugging Face](https://huggingface.co/Qwen/Qwen4-35B-A3B), [Qwen/Qwen4-35B-A3B-FP8 on Hugging Face](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8), [Qwen4-35B-A3B release coverage](https://letsdatascience.com/news/alibaba-qwen-releases-open-weight-qwen4-35b-a3b-under-apache-dfa38350)
+
+**Llama, if later enabled (`RUN_LLAMA=1`):** defaults to
+`meta-llama/Llama-3.1-8B-Instruct` at full precision (~16GB) — deliberately small so it
+can't threaten Qwen4's headroom. Size it up only after confirming Qwen4's actual on-disk
+footprint.
 
 **Important: don't assume RTX 5090 benchmarks transfer to the Spark.** Brice shared a
 figure of ~150 tok/s at 256k context on an RTX 5090 (06 Dec 2026). Checked: that's a
@@ -241,11 +272,13 @@ cat /etc/os-release        # DGX OS / Ubuntu version
 nproc                      # CPU core count
 ```
 
-Paste the output back before finalizing exact model sizes in step 3 - sizing against the
-wrong memory ceiling is the one mistake that's annoying to walk back later. The scripts
-default to small/open models (Llama-3.1-8B-Instruct, Qwen2.5-7B-Instruct) precisely so
-they run safely before that confirmation happens - override via `LLAMA_MODEL`/
-`QWEN_MODEL` env vars once hardware is confirmed and bigger models make sense.
+Paste the output back and sanity-check it says 128GB and a Blackwell-class GPU, matching
+what's confirmed above, before trusting the model defaults below - they're sized
+specifically for that ceiling (§3), not for a smaller box. The scripts now default to
+`meta-llama/Llama-3.3-70B-Instruct` + `Qwen/Qwen2.5-32B-Instruct`, both served with
+`--quantization fp8` (§3 has the memory math: ~102GB of 128GB). Override via
+`LLAMA_MODEL`/`QWEN_MODEL` env vars if this box turns out different from what's assumed,
+or if load-testing says to size down.
 
 ### 1. Install Docker + NVIDIA Container Toolkit (if not already present)
 
@@ -301,38 +334,92 @@ LITELLM_ENV_FILE=.env docker compose up -d
 ```
 Proxy is now on `http://<spark-hostname>:4000`.
 
-### 4. Issue one API key per person (not one shared key)
+### 4. Issue one API key per person (not one shared key) — `scripts/05-issue-key.sh`
 
-Via the admin UI (`http://<spark-hostname>:4000/ui`, login with the master key) or CLI:
+For 5-7 named colleagues, that's 5-7 separate keys. The script calls LiteLLM's documented
+`POST /key/generate` REST endpoint directly (confirmed against `docs.litellm.ai/docs/proxy/virtual_keys`
+— `models`, `duration`, `max_budget` are all real, documented parameters):
 ```bash
-lite keys generate --models llama,qwen --duration 90d --key-alias brice --spend 50
+./05-issue-key.sh brice 50 90d
 ```
-Give each colleague their own key, a sane `--spend` budget, and `--duration` so stale
-keys expire instead of living forever. Revoke with `lite keys delete` when someone leaves
-the project.
+Gives `brice` a key scoped to `qwen`, a $50 budget, and a 90-day expiry so stale keys
+lapse instead of living forever. Verify it works before sending it on:
+`./06-smoke-test.sh <the-key>` (§5 below covers the TLS path it tests over). Revoke via
+the admin UI (`https://<spark-hostname>:8443/ui`, login with the master key) when
+someone leaves the project.
 
-### 5. Network boundary (non-negotiable per §5's guardrails)
+### 5. TLS front door (`scripts/04-setup-tls.sh`) - closes the "bare HTTP" gap
 
-- Firewall port 4000 to the Sweden VPN/internal subnet only - never the open internet.
-- Port 8000/8001 (vLLM) should not be reachable from anywhere except the proxy itself
-  (`127.0.0.1` binding in step 2 already does this).
-- If Rexel has an internal CA, put Nginx or Caddy in front of LiteLLM for real TLS before
-  calling this "done" - a bare HTTP API, even VPN-only, is a step short of professional.
+A plain HTTP API, even VPN-only, was flagged above as a step short of professional - this
+script actually closes it instead of leaving it as a reminder. It puts Caddy in front of
+LiteLLM on port 8443, proxying to `litellm:4000` over the internal `spark-net` Docker
+network:
 
-### 6. What colleagues actually get (the thing to send them)
-
+```bash
+cd scripts && ./04-setup-tls.sh
 ```
-Base URL: https://<spark-hostname>:4000/v1
+
+Defaults to Caddy's own locally-trusted CA (`tls internal` in `litellm/Caddyfile`) so it
+works out of the box with zero cert setup. If Rexel has a real internal CA, drop its
+cert/key under `litellm/certs/` and point the Caddyfile at them instead (comment in the
+file shows where) - do this before wider rollout so colleagues' clients trust the
+connection without manually importing Caddy's self-signed root.
+
+### 6. Shared chat GUI for non-coders — Open WebUI, not LM Studio (`scripts/07-setup-open-webui.sh`)
+
+**Decision (08 Dec 2026): Open WebUI, not LM Studio, for the GUI 5-7 people share.**
+LM Studio was the first instinct, but checked directly against its own docs
+(`lmstudio.ai/docs/developer/openai-api`, `lmstudio.ai/docs/app/api`): both pages frame
+LM Studio strictly as a **server** (other apps point their `base_url` at *it*). Neither
+documents any setting for LM Studio's own chat UI to point *outward* at a third-party
+remote OpenAI-compatible endpoint — only unofficial community plugins do that, which
+isn't appropriate for a production path 5-7 people depend on daily.
+
+Open WebUI is LiteLLM's own documented pattern for exactly this (confirmed via
+`docs.litellm.ai/docs/tutorials/openweb_ui`): a shared multi-user web GUI, each person
+with their own login, in front of one LiteLLM backend. Per-person spend attribution for
+GUI traffic (even though Open WebUI connects to LiteLLM with one shared service key) is
+wired up via LiteLLM's documented header-forwarding (`general_settings.user_header_mappings`
+in `litellm/config.yaml`, `ENABLE_FORWARD_USER_INFO_HEADERS=True` on Open WebUI) rather
+than its Enterprise-only JWT/SSO path (confirmed to need a paid `LITELLM_LICENSE` + a
+real IdP — overkill for 5-7 internal users). Note: there are unresolved community bug
+reports of these headers not always reaching spend logs — verify against real Open WebUI
+traffic, not just `06-smoke-test.sh` (which bypasses Open WebUI entirely).
+
+```bash
+./07-setup-open-webui.sh
+```
+Starts Open WebUI on `:8444` (separate port from the `:8443` API/admin path, so routes
+never collide). First account created becomes its admin; create one per colleague after.
+
+Sources: [LM Studio OpenAI-compat docs — server framing only](https://lmstudio.ai/docs/developer/openai-api), [LiteLLM's Open WebUI tutorial](https://docs.litellm.ai/docs/tutorials/openweb_ui), [LiteLLM's Open WebUI org/SSO rollout — confirmed Enterprise-only](https://docs.litellm.ai/docs/tutorials/openwebui_org_rollout)
+
+### 7. Network boundary (non-negotiable per §5's guardrails)
+
+- Firewall port **8443** (API/admin) and **8444** (Open WebUI) to the Sweden VPN/internal
+  subnet only - never the open internet. Once both are confirmed working, firewall
+  **4000** off entirely (even from the internal subnet) so there's no bare-HTTP path left.
+- Port 8000 (vLLM) should not be reachable from anywhere except LiteLLM - the
+  `spark-net` Docker network with no published host ports (step 2) already does this;
+  nothing else needs to change here.
+
+### 8. What colleagues actually get (the thing to send them)
+
+API users:
+```
+Base URL: https://<spark-hostname>:8443/v1
 Auth:     Authorization: Bearer <their-own-key>
 ```
 Because LiteLLM speaks OpenAI's format, any OpenAI SDK works unmodified - Python:
 ```python
 from openai import OpenAI
-client = OpenAI(base_url="https://<spark-hostname>:4000/v1", api_key="<their-key>")
+client = OpenAI(base_url="https://<spark-hostname>:8443/v1", api_key="<their-key>")
 client.chat.completions.create(model="qwen", messages=[{"role": "user", "content": "..."}])
 ```
 
-### 7. Still true from §5 - don't skip these just because the API now works
+GUI users: `https://<spark-hostname>:8444` — their own Open WebUI login, no API key needed.
+
+### 9. Still true from §5 - don't skip these just because the API now works
 
 - Read-only by default; any write/execute capability is a separate, explicitly-reviewed step.
 - Log everything through LiteLLM's own spend/usage logs (Postgres already captures this).

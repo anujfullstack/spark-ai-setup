@@ -5,6 +5,43 @@ services:
     environment:
       - LITELLM_CONFIG_PATH=/app/config.yaml
 
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "8443:8443"   # API + LiteLLM admin UI
+      - "8444:8444"   # Open WebUI - shared chat GUI
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - ./certs:/certs:ro
+      - caddy_data:/data
+    depends_on:
+      - litellm
+      - open-webui
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    restart: unless-stopped
+    environment:
+      # One shared LiteLLM key for the GUI's backend connection (set by
+      # scripts/07-setup-open-webui.sh) - but LiteLLM still attributes spend per actual
+      # logged-in Open WebUI person, via ENABLE_FORWARD_USER_INFO_HEADERS below +
+      # config.yaml's user_header_mappings (confirmed against LiteLLM's own docs:
+      # docs.litellm.ai/docs/tutorials/openweb_ui). Each of the 5-7 people still gets
+      # their own Open WebUI account/chat history (WEBUI_AUTH, default on) regardless.
+      - OPENAI_API_BASE_URL=http://litellm:4000/v1
+      - OPENAI_API_KEY=${OPEN_WEBUI_LITELLM_KEY}
+      - WEBUI_AUTH=true
+      - ENABLE_FORWARD_USER_INFO_HEADERS=True
+    volumes:
+      - open_webui_data:/app/backend/data
+    depends_on:
+      - litellm
+
+volumes:
+  caddy_data:
+  open_webui_data:
+
 networks:
   default:
     name: spark-net
