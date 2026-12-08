@@ -1,0 +1,11 @@
+services:
+  litellm:
+    volumes:
+      - ./config.yaml:/app/config.yaml
+    environment:
+      - LITELLM_CONFIG_PATH=/app/config.yaml
+
+networks:
+  default:
+    name: spark-net
+    external: true

@@ -223,7 +223,15 @@ Dec 2026): it speaks OpenAI's API format to every client, forwards to vLLM via a
 limit, and spend budget - exactly "people come and use it via API" without everyone
 sharing one credential.
 
-### 0. First, on the box itself - confirm hardware/OS (fills in §2's `[CONFIRM]`s)
+### 0. Everything below is now scripted - `scripts/run_all.sh`
+
+Clone this repo **on the Spark box itself** and run it there - see `scripts/README.md`
+for the exact commands. git push/clone moves files; it does not execute anything
+remotely, so this still has to be run from a terminal on `RexelWorkParis`.
+
+`run_all.sh` runs steps 1-4 below in order, pausing once after hardware discovery so you
+can sanity-check the output (GPU/memory/disk/OS) before anything installs. The commands
+are kept below too, for reference or to run one step at a time instead of all at once.
 
 ```bash
 nvidia-smi                 # GPU, driver, CUDA version
@@ -234,7 +242,10 @@ nproc                      # CPU core count
 ```
 
 Paste the output back before finalizing exact model sizes in step 3 - sizing against the
-wrong memory ceiling is the one mistake that's annoying to walk back later.
+wrong memory ceiling is the one mistake that's annoying to walk back later. The scripts
+default to small/open models (Llama-3.1-8B-Instruct, Qwen2.5-7B-Instruct) precisely so
+they run safely before that confirmation happens - override via `LLAMA_MODEL`/
+`QWEN_MODEL` env vars once hardware is confirmed and bigger models make sense.
 
 ### 1. Install Docker + NVIDIA Container Toolkit (if not already present)
 
