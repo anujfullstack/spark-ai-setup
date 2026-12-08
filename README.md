@@ -49,6 +49,11 @@ and how to use it.
 - Qwen4-35B-A3B is open — no Hugging Face token needed. (Only needed if you later turn on
   the optional Llama sidekick, which is gated.)
 - Possibly an NGC login (`docker login nvcr.io`) if the vLLM image pull is rejected
+- **On a corporate network, confirm outbound access first.** Security appliances like
+  Cisco Umbrella can both TLS-intercept *and* outright block `huggingface.co` and the
+  Docker registries this setup pulls from - see Troubleshooting below. Hit this on the
+  first real deployment; budget time for an IT allow-list request before assuming
+  `./run_all.sh` will complete in one pass.
 
 ## Install (run on the Spark box itself)
 
@@ -186,3 +191,5 @@ Full rationale and evidence for each of these is in [`SPARK_LLM_SETUP.md`](SPARK
 | `06-smoke-test.sh` fails | That container likely isn't done loading weights yet, or crashed — check its logs |
 | A client rejects the TLS certificate | They haven't trusted Caddy's root CA yet — see the certificate-trust note above |
 | Open WebUI spend not showing per-person in LiteLLM logs | Known rough edge — see the Guardrails/logging note above |
+| `curl`/`docker pull` fails with `SSL certificate problem: unable to get local issuer certificate` | A corporate security appliance (e.g. Cisco Umbrella) is TLS-intercepting outbound traffic. Confirm with `openssl s_client -connect huggingface.co:443 -servername huggingface.co \| openssl x509 -noout -issuer` — if the issuer isn't a real public CA, extract that cert from the handshake and trust it via `update-ca-certificates` (see `SPARK_LLM_SETUP.md` §10 for the exact one-liner used on `spark-893e`) |
+| `huggingface.co` (or a Docker registry) returns `403` whose body redirects to `block.opendns.com` | Not a cert issue — this is a network **policy** block, same appliance, one level up. Nothing fixable from the box; get IT/Network Security to allow-list `huggingface.co`, `cdn-lfs.huggingface.co`, `cdn-lfs-us-1.hf.co`, `nvcr.io`, `registry-1.docker.io`, `auth.docker.io`, `production.cloudflare.docker.com`, `ghcr.io`, `raw.githubusercontent.com` — see `SPARK_LLM_SETUP.md` §10 |

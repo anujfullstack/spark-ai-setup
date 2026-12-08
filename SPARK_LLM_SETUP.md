@@ -425,6 +425,41 @@ GUI users: `https://<spark-hostname>:8444` — their own Open WebUI login, no AP
 - Log everything through LiteLLM's own spend/usage logs (Postgres already captures this).
 - Model weights only from official sources (Meta/Alibaba via Hugging Face, or NVIDIA's own catalog).
 
+### 10. Real-world deployment finding (08 Dec 2026): Cisco Umbrella blocks outbound access
+
+Hit during the actual first run on `spark-893e`, not a theoretical risk - documenting it
+here since it blocks step 2 (`02-run-vllm.sh`) entirely until resolved, and will likely
+also affect Docker image pulls in steps 2-4.
+
+**Two separate problems, found in this order:**
+
+1. **TLS interception.** `curl` to `huggingface.co` failed with "SSL certificate problem:
+   unable to get local issuer certificate." Confirmed via
+   `openssl s_client -connect huggingface.co:443 -servername huggingface.co` that the
+   cert actually presented is issued by `Cisco Umbrella Secondary SubCA ams-SG`, not a
+   real Hugging Face CA - the network re-signs all outbound TLS for inspection, and the
+   box didn't trust that CA yet. **Fixed locally** by extracting the Umbrella cert(s) from
+   the live handshake and adding them via `update-ca-certificates` (no IT ticket needed
+   for this part - see `scripts/README.md` troubleshooting if this recurs on another box).
+
+2. **Policy-level block, separate from #1.** Even after TLS trust was fixed, requests to
+   `huggingface.co` got an HTTP 403 whose body was a JavaScript redirect to
+   `block.opendns.com` - Cisco Umbrella's actual block page, meaning the domain is
+   outright disallowed by network policy, not just intercepted. **This cannot be fixed
+   from the box** - it needs an allow-list exception from IT/Network Security for:
+   - `huggingface.co`, `cdn-lfs.huggingface.co`, `cdn-lfs-us-1.hf.co` (model weights -
+     confirmed blocked)
+   - `nvcr.io` (vLLM's image registry), `registry-1.docker.io` / `auth.docker.io` /
+     `production.cloudflare.docker.com` (Docker Hub, for Caddy + Postgres images),
+     `ghcr.io` (Open WebUI + LiteLLM images), `raw.githubusercontent.com` (LiteLLM's
+     compose file) - not yet hit, but the same policy will almost certainly block these
+     too once step 2 gets past Hugging Face.
+
+**Status as of this writing: allow-list request sent to IT, awaiting action.** Don't
+assume a fresh DGX Spark on this network can skip straight to `./run_all.sh` - budget
+time for this step, and check `curl -sS -o /dev/null -w "HTTP %{http_code}\n"
+https://huggingface.co` returns `200` before re-running `02-run-vllm.sh`.
+
 ---
 
 *This file is a living plan — update it as facts get confirmed, don't just append new
