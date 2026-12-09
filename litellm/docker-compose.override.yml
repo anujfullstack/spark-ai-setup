@@ -46,6 +46,8 @@ services:
       - OPENAI_API_BASE_URL=http://litellm:4000/v1
       - OPENAI_API_KEY=${OPEN_WEBUI_LITELLM_KEY}
       - WEBUI_AUTH=true
+      # Name shown in the browser tab and on the sign-in page.
+      - WEBUI_NAME=${WEBUI_NAME:-Rexel AI Assistant}
       # Self-registered accounts wait for admin approval (Admin Panel -> Users) before
       # they can chat. Only read on first start; change it later in Admin Panel.
       - DEFAULT_USER_ROLE=pending
