@@ -106,13 +106,37 @@ fi
 
 docker network create spark-net 2>/dev/null || true
 
+# Fail fast if this image needs a newer driver than the host has - otherwise the
+# container just crash-loops under --restart with a "compatibility mode is UNAVAILABLE"
+# error buried in docker logs. NGC images record their minimum in CUDA_DRIVER_VERSION.
+HOST_DRIVER="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -n1)"
+docker pull "$VLLM_IMAGE"
+NEED_DRIVER="$(docker image inspect "$VLLM_IMAGE" --format '{{range .Config.Env}}{{println .}}{{end}}' \
+  | sed -n 's/^CUDA_DRIVER_VERSION=//p' | head -n1)"
+if [ -n "$NEED_DRIVER" ] && [ "$(printf '%s\n%s\n' "$NEED_DRIVER" "$HOST_DRIVER" | sort -V | head -n1)" != "$NEED_DRIVER" ]; then
+  echo "ERROR: $VLLM_IMAGE needs NVIDIA driver >= $NEED_DRIVER, host has $HOST_DRIVER." >&2
+  echo "Pick an older tag (see scripts/README.md 'Picking a vLLM image tag'), then:" >&2
+  echo "  VLLM_IMAGE=nvcr.io/nvidia/vllm:<tag> ./02-run-vllm.sh" >&2
+  exit 1
+fi
+
+# Re-runnable: replace any previous (possibly crash-looping) container.
+docker rm -f vllm-qwen 2>/dev/null || true
+
+# NGC's image has no API-server entrypoint, so the command must start with `vllm serve`
+# (bare --model flags only work with the community vllm/vllm-openai image).
+# --ipc/--ulimit are NVIDIA's own recommended flags (printed by the container at startup).
+# GPU_MEM_UTIL < vLLM's 0.9 default: Spark's memory is shared with the OS and the other
+# containers, and NVIDIA's release notes list OOM on unified-memory systems as a known issue.
 docker run -d --name vllm-qwen \
   --network spark-net \
   --gpus all --restart unless-stopped \
+  --ipc=host --ulimit memlock=-1 --ulimit stack=67108864 \
   -v "$HOME/.cache/huggingface:/root/.cache/huggingface" \
   "$VLLM_IMAGE" \
-  --model "$QWEN_MODEL" --served-model-name qwen \
-  --host 0.0.0.0 --port 8000 $QUANT_FLAG
+  vllm serve "$QWEN_MODEL" --served-model-name qwen \
+  --host 0.0.0.0 --port 8000 \
+  --gpu-memory-utilization "${GPU_MEM_UTIL:-0.80}" $QUANT_FLAG
 
 if [ "$RUN_LLAMA" = "1" ]; then
   if [ -z "${HUGGING_FACE_HUB_TOKEN:-}" ]; then
@@ -121,13 +145,15 @@ if [ "$RUN_LLAMA" = "1" ]; then
     echo "huggingface.co/settings/tokens, then: export HUGGING_FACE_HUB_TOKEN=hf_xxx"
     echo "Continuing anyway - the Llama container will fail to pull weights until this is set."
   fi
+  docker rm -f vllm-llama 2>/dev/null || true
   docker run -d --name vllm-llama \
     --network spark-net \
     --gpus all --restart unless-stopped \
+    --ipc=host --ulimit memlock=-1 --ulimit stack=67108864 \
     -e HUGGING_FACE_HUB_TOKEN="${HUGGING_FACE_HUB_TOKEN:-}" \
     -v "$HOME/.cache/huggingface:/root/.cache/huggingface" \
     "$VLLM_IMAGE" \
-    --model "$LLAMA_MODEL" --served-model-name llama \
+    vllm serve "$LLAMA_MODEL" --served-model-name llama \
     --host 0.0.0.0 --port 8000 $QUANT_FLAG_DEFAULT
 fi
 
