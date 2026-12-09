@@ -18,13 +18,18 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+# One key shared by every chat user, so its limits protect the server as a whole:
+# 120 requests/min and 12 at a time across all GUI users, 50 credits per 30 days.
+# Apply the same to an existing key with ./09-apply-limits.sh.
+GUI_KEY_LIMITS='{"models": ["qwen"], "key_alias": "open-webui-gui", "duration": "365d", "max_budget": 50, "budget_duration": "30d", "rpm_limit": 120, "max_parallel_requests": 12}'
+
 if ! grep -q '^OPEN_WEBUI_LITELLM_KEY=' .env 2>/dev/null; then
   echo "Issuing a LiteLLM service key for Open WebUI's backend connection..."
   MASTER_KEY="$(grep '^LITELLM_MASTER_KEY=' .env | cut -d= -f2-)"
   RESPONSE="$(curl -sS -X POST "http://localhost:4000/key/generate" \
     -H "Authorization: Bearer $MASTER_KEY" \
     -H "Content-Type: application/json" \
-    -d '{"models": ["qwen"], "key_alias": "open-webui-gui", "duration": "365d", "max_budget": 200}')"
+    -d "$GUI_KEY_LIMITS")"
   KEY="$(printf '%s' "$RESPONSE" | grep -o '"key":"[^"]*"' | head -1 | cut -d'"' -f4)"
   if [ -z "$KEY" ]; then
     echo "Did not get a key back - full response below:" >&2
@@ -32,7 +37,7 @@ if ! grep -q '^OPEN_WEBUI_LITELLM_KEY=' .env 2>/dev/null; then
     exit 1
   fi
   echo "OPEN_WEBUI_LITELLM_KEY=$KEY" >> .env
-  echo "Saved it to litellm/.env as OPEN_WEBUI_LITELLM_KEY (budget: \$200/year, pooled across all GUI users)."
+  echo "Saved it to litellm/.env as OPEN_WEBUI_LITELLM_KEY (limits pooled across all GUI users)."
 else
   echo "OPEN_WEBUI_LITELLM_KEY already set in litellm/.env - reusing it."
 fi

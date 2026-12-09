@@ -8,10 +8,17 @@
 # API is the stable contract.
 set -euo pipefail
 
-ALIAS="${1:?Usage: $0 <key-alias> [budget-usd] [duration] [models]}"
-BUDGET="${2:-50}"
+ALIAS="${1:?Usage: $0 <key-alias> [monthly-budget] [duration] [models]}"
+# Budget is in LiteLLM's internal credits (priced in config.yaml), reset every
+# BUDGET_PERIOD. 10 credits = ~12M output tokens - far above normal use; it exists to
+# catch runaway scripts, not to ration people.
+BUDGET="${2:-10}"
 DURATION="${3:-90d}"
 MODELS="${4:-qwen}"
+BUDGET_PERIOD="${BUDGET_PERIOD:-30d}"
+# Fairness limits per key: requests per minute, and requests running at the same time.
+RPM_LIMIT="${RPM_LIMIT:-20}"
+MAX_PARALLEL="${MAX_PARALLEL:-3}"
 
 cd "$(dirname "$0")/../litellm"
 
@@ -26,7 +33,7 @@ MODELS_JSON="$(printf '%s' "$MODELS" | sed -E 's/([^,]+)/"\1"/g; s/,/, /g')"
 RESPONSE="$(curl -sS -X POST "http://localhost:4000/key/generate" \
   -H "Authorization: Bearer $MASTER_KEY" \
   -H "Content-Type: application/json" \
-  -d "{\"models\": [$MODELS_JSON], \"key_alias\": \"$ALIAS\", \"duration\": \"$DURATION\", \"max_budget\": $BUDGET}")"
+  -d "{\"models\": [$MODELS_JSON], \"key_alias\": \"$ALIAS\", \"duration\": \"$DURATION\", \"max_budget\": $BUDGET, \"budget_duration\": \"$BUDGET_PERIOD\", \"rpm_limit\": $RPM_LIMIT, \"max_parallel_requests\": $MAX_PARALLEL}")"
 
 KEY="$(printf '%s' "$RESPONSE" | grep -o '"key":"[^"]*"' | head -1 | cut -d'"' -f4)"
 
@@ -36,7 +43,8 @@ if [ -z "$KEY" ]; then
   exit 1
 fi
 
-echo "Issued key for '$ALIAS'  (models: $MODELS, budget: \$$BUDGET, duration: $DURATION)"
+echo "Issued key for '$ALIAS'  (models: $MODELS, expires in: $DURATION)"
+echo "Limits: $RPM_LIMIT requests/min, $MAX_PARALLEL at a time, $BUDGET credits per $BUDGET_PERIOD"
 echo
 echo "Send '$ALIAS' this (the key is shown once - it's not retrievable again, only revocable):"
 echo "----------------------------------------------------------------------"

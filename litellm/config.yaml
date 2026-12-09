@@ -4,6 +4,12 @@ model_list:
       model: openai/qwen
       api_base: http://vllm-qwen:8000/v1
       api_key: "dummy"   # vLLM itself has no auth; the spark-net network boundary handles that
+      # Internal reference price ("credits", shown as $ in LiteLLM). Running the model
+      # costs nothing per token, but a price makes usage comparable and budgets meaningful:
+      # 0.20 per million input tokens, 0.80 per million output tokens. Adjust freely -
+      # it only changes how usage is counted, never what anyone pays.
+      input_cost_per_token: 0.0000002
+      output_cost_per_token: 0.0000008
 
   # Llama is opt-in (RUN_LLAMA=1 ./02-run-vllm.sh) and off by default - only Qwen4-35B-A3B
   # runs out of the box. Uncomment this block once Llama is actually running, otherwise
