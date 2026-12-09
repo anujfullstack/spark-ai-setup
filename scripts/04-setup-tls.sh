@@ -7,7 +7,11 @@ cd "$(dirname "$0")/../litellm"
 
 docker network create spark-net 2>/dev/null || true
 
-docker compose up -d caddy
+# --no-deps: don't let Caddy's depends_on start Open WebUI here. Open WebUI saves its
+# connection settings (including the LiteLLM key) to its database on first start and
+# ignores env changes after that - if it starts before 07 has issued its key, it keeps
+# a blank key. Caddy just returns 502 on :8444 until 07 brings Open WebUI up.
+docker compose up -d --no-deps caddy
 
 echo
 echo "TLS front door up: https://$(hostname):8443"
