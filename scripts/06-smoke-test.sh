@@ -21,7 +21,7 @@ test_model() {
     -X POST "$BASE/chat/completions" \
     -H "Authorization: Bearer $API_KEY" \
     -H "Content-Type: application/json" \
-    -d "{\"model\": \"$model\", \"messages\": [{\"role\": \"user\", \"content\": \"Reply with exactly one word: ok\"}], \"max_tokens\": 10}")"
+    -d "{\"model\": \"$model\", \"messages\": [{\"role\": \"user\", \"content\": \"Reply with exactly one word: ok\"}], \"max_tokens\": 1000}")"
   echo "HTTP $http_code"
   cat /tmp/smoke-test-"$model".json
   echo
