@@ -13,6 +13,11 @@ services:
     command: ["--config", "/app/config.yaml"]
     volumes:
       - ./config.yaml:/app/config.yaml:ro
+    # Upstream publishes 4000 on every interface - a plain-HTTP path around Caddy.
+    # Bind it to loopback only: the admin scripts (05, 07) on the box itself still use
+    # localhost:4000; everyone else goes through HTTPS on :8443 (API) / :8444 (chat).
+    ports: !override
+      - "127.0.0.1:4000:4000"
 
   caddy:
     image: caddy:2-alpine
@@ -41,6 +46,9 @@ services:
       - OPENAI_API_BASE_URL=http://litellm:4000/v1
       - OPENAI_API_KEY=${OPEN_WEBUI_LITELLM_KEY}
       - WEBUI_AUTH=true
+      # Self-registered accounts wait for admin approval (Admin Panel -> Users) before
+      # they can chat. Only read on first start; change it later in Admin Panel.
+      - DEFAULT_USER_ROLE=pending
       - ENABLE_FORWARD_USER_INFO_HEADERS=True
     volumes:
       - open_webui_data:/app/backend/data
