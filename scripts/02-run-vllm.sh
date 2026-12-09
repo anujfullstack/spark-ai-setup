@@ -26,6 +26,17 @@ set -euo pipefail
 
 VLLM_IMAGE="${VLLM_IMAGE:-vllm/vllm-openai:qwen4}"
 GPU_MEM_UTIL="${GPU_MEM_UTIL:-0.75}"
+# Tuning knobs (change one at a time, then re-run 08-load-test.sh to compare):
+#   MAX_MODEL_LEN   longest prompt+answer per request, in tokens ("auto" = model max)
+#   MAX_NUM_SEQS    most requests generated at once (empty = vLLM default)
+#   VLLM_EXTRA_ARGS anything else vLLM accepts, passed through as-is
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-auto}"
+MAX_NUM_SEQS="${MAX_NUM_SEQS:-}"
+VLLM_EXTRA_ARGS="${VLLM_EXTRA_ARGS:-}"
+TUNING_ARGS=(--max-model-len "$MAX_MODEL_LEN")
+[ -n "$MAX_NUM_SEQS" ] && TUNING_ARGS+=(--max-num-seqs "$MAX_NUM_SEQS")
+# shellcheck disable=SC2206
+[ -n "$VLLM_EXTRA_ARGS" ] && TUNING_ARGS+=($VLLM_EXTRA_ARGS)
 RUN_LLAMA="${RUN_LLAMA:-0}"
 LLAMA_MODEL="${LLAMA_MODEL:-meta-llama/Llama-3.1-8B-Instruct}"
 
@@ -68,6 +79,7 @@ echo
 echo "vLLM image:  $VLLM_IMAGE"
 echo "Qwen model:  $QWEN_MODEL  (open, no token needed)"
 echo "GPU memory:  ${GPU_MEM_UTIL} of unified memory"
+echo "Tuning:      ${TUNING_ARGS[*]}"
 echo
 echo "First run downloads ~57GB of weights into \$HOME/.cache/huggingface - this can take"
 echo "a while and the log may sit quiet. Check progress with:"
@@ -91,7 +103,7 @@ docker run -d --name vllm-qwen \
   "$VLLM_IMAGE" \
   "$QWEN_MODEL" --served-model-name qwen \
   --host 0.0.0.0 --port 8000 \
-  --trust-remote-code --enable-prefix-caching --max-model-len auto \
+  --trust-remote-code --enable-prefix-caching "${TUNING_ARGS[@]}" \
   --kv-cache-dtype fp8 --gpu-memory-utilization "$GPU_MEM_UTIL" \
   --enable-auto-tool-choice --tool-call-parser qwen4 --reasoning-parser qwen4
 
