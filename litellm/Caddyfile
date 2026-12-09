@@ -1,3 +1,15 @@
+{
+	# A plain-HTTP request to an HTTPS port (a typed http://, or an app redirect that
+	# lost the https scheme behind this proxy) gets a redirect to https:// on the same
+	# port instead of "Client sent an HTTP request to an HTTPS server".
+	servers {
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
+}
+
 :8443 {
 	# API + LiteLLM admin UI (https://<host>:8443/ui) - what API users and admins hit.
 	# Default: Caddy's own locally-trusted CA (self-signed). Works with zero cert
