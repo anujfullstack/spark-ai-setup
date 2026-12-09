@@ -8,8 +8,8 @@
 #   GUI_RPM=200 GUI_PARALLEL=16 ./09-apply-limits.sh
 set -euo pipefail
 
-GUI_RPM="${GUI_RPM:-120}"           # requests per minute, all chat users together
-GUI_PARALLEL="${GUI_PARALLEL:-12}"  # answers being generated at the same time
+GUI_RPM="${GUI_RPM:-50}"           # requests per minute, all chat users together
+GUI_PARALLEL="${GUI_PARALLEL:-10}"  # answers being generated at the same time
 GUI_BUDGET="${GUI_BUDGET:-50}"      # credits per period (see config.yaml pricing)
 GUI_PERIOD="${GUI_PERIOD:-30d}"
 

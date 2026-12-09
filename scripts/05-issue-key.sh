@@ -17,8 +17,8 @@ DURATION="${3:-90d}"
 MODELS="${4:-qwen}"
 BUDGET_PERIOD="${BUDGET_PERIOD:-30d}"
 # Fairness limits per key: requests per minute, and requests running at the same time.
-RPM_LIMIT="${RPM_LIMIT:-20}"
-MAX_PARALLEL="${MAX_PARALLEL:-3}"
+RPM_LIMIT="${RPM_LIMIT:-10}"
+MAX_PARALLEL="${MAX_PARALLEL:-2}"
 
 cd "$(dirname "$0")/../litellm"
 
