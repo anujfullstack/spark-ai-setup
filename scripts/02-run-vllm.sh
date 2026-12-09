@@ -25,6 +25,14 @@ QUANT_FLAG_DEFAULT="--quantization fp8"
 RUN_LLAMA="${RUN_LLAMA:-0}"
 LLAMA_MODEL="${LLAMA_MODEL:-meta-llama/Llama-3.1-8B-Instruct}"
 
+# NGC does not publish a `:latest` tag for nvcr.io/nvidia/vllm - confirmed 09 Dec 2026
+# against the NGC catalog page (catalog.ngc.nvidia.com/orgs/nvidia/containers/vllm),
+# which lists versioned tags only (<YY.MM>-py3, e.g. 26.11-py3). `docker run ...:latest`
+# fails with "manifest unknown" because that tag doesn't exist, not because of a network
+# block. Pin an explicit tag here; override with VLLM_IMAGE=nvcr.io/nvidia/vllm:<tag> if
+# NGC has since moved past this one (check the Tags page at the URL above).
+VLLM_IMAGE="${VLLM_IMAGE:-nvcr.io/nvidia/vllm:26.11-py3}"
+
 # Ordered best-first; first one that exists on Hugging Face wins. The official
 # pre-quantized FP8 checkpoint comes first (confirmed real, smaller, safer - see above).
 # Qwen3.6 entries are a last-resort fallback only, in case Qwen4-35B-A3B is ever
@@ -74,6 +82,7 @@ case "$QWEN_MODEL" in
 esac
 
 echo
+echo "vLLM image:  $VLLM_IMAGE"
 echo "Qwen model:  $QWEN_MODEL  (open, no token needed)  quant: ${QUANT_FLAG:-none, already quantized}"
 if [ "$RUN_LLAMA" = "1" ]; then
   echo "Llama model: $LLAMA_MODEL  (gated - needs HF license acceptance + HUGGING_FACE_HUB_TOKEN)"
@@ -101,7 +110,7 @@ docker run -d --name vllm-qwen \
   --network spark-net \
   --gpus all --restart unless-stopped \
   -v "$HOME/.cache/huggingface:/root/.cache/huggingface" \
-  nvcr.io/nvidia/vllm:latest \
+  "$VLLM_IMAGE" \
   --model "$QWEN_MODEL" --served-model-name qwen \
   --host 0.0.0.0 --port 8000 $QUANT_FLAG
 
@@ -117,7 +126,7 @@ if [ "$RUN_LLAMA" = "1" ]; then
     --gpus all --restart unless-stopped \
     -e HUGGING_FACE_HUB_TOKEN="${HUGGING_FACE_HUB_TOKEN:-}" \
     -v "$HOME/.cache/huggingface:/root/.cache/huggingface" \
-    nvcr.io/nvidia/vllm:latest \
+    "$VLLM_IMAGE" \
     --model "$LLAMA_MODEL" --served-model-name llama \
     --host 0.0.0.0 --port 8000 $QUANT_FLAG_DEFAULT
 fi
