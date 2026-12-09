@@ -25,13 +25,13 @@
 set -euo pipefail
 
 VLLM_IMAGE="${VLLM_IMAGE:-vllm/vllm-openai:qwen4}"
-GPU_MEM_UTIL="${GPU_MEM_UTIL:-0.75}"
+GPU_MEM_UTIL="${GPU_MEM_UTIL:-0.80}"
 # Tuning knobs (change one at a time, then re-run 08-load-test.sh to compare):
 #   MAX_MODEL_LEN   longest prompt+answer per request, in tokens ("auto" = model max)
 #   MAX_NUM_SEQS    most requests generated at once (empty = vLLM default)
 #   VLLM_EXTRA_ARGS anything else vLLM accepts, passed through as-is
-MAX_MODEL_LEN="${MAX_MODEL_LEN:-auto}"
-MAX_NUM_SEQS="${MAX_NUM_SEQS:-}"
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-1048576}"
+MAX_NUM_SEQS="${MAX_NUM_SEQS:-32}"
 VLLM_EXTRA_ARGS="${VLLM_EXTRA_ARGS:-}"
 TUNING_ARGS=(--max-model-len "$MAX_MODEL_LEN")
 [ -n "$MAX_NUM_SEQS" ] && TUNING_ARGS+=(--max-num-seqs "$MAX_NUM_SEQS")

@@ -21,7 +21,7 @@ fi
 # One key shared by every chat user, so its limits protect the server as a whole:
 # 50 requests/min and 10 at a time across all GUI users, 50 credits per 30 days.
 # Apply the same to an existing key with ./09-apply-limits.sh.
-GUI_KEY_LIMITS='{"models": ["qwen"], "key_alias": "open-webui-gui", "duration": "365d", "max_budget": 50, "budget_duration": "30d", "rpm_limit": 50, "max_parallel_requests": 10}'
+GUI_KEY_LIMITS='{"models": ["qwen", "qwen-fast-100k", "qwen-deep-100k", "qwen-fast-1m", "qwen-deep-1m"], "key_alias": "open-webui-gui", "duration": "365d", "max_budget": 50, "budget_duration": "30d", "rpm_limit": 50, "max_parallel_requests": 10}'
 
 if ! grep -q '^OPEN_WEBUI_LITELLM_KEY=' .env 2>/dev/null; then
   echo "Issuing a LiteLLM service key for Open WebUI's backend connection..."

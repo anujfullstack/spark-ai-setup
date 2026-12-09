@@ -35,7 +35,7 @@ fi
 
 RESPONSE="$(curl -sS -X POST http://localhost:4000/key/update \
   -H "Authorization: Bearer $MASTER_KEY" -H "Content-Type: application/json" \
-  -d "{\"key\": \"$GUI_KEY\", \"rpm_limit\": $GUI_RPM, \"max_parallel_requests\": $GUI_PARALLEL, \"max_budget\": $GUI_BUDGET, \"budget_duration\": \"$GUI_PERIOD\"}")"
+  -d "{\"key\": \"$GUI_KEY\", \"models\": [\"qwen\", \"qwen-fast-100k\", \"qwen-deep-100k\", \"qwen-fast-1m\", \"qwen-deep-1m\"], \"rpm_limit\": $GUI_RPM, \"max_parallel_requests\": $GUI_PARALLEL, \"max_budget\": $GUI_BUDGET, \"budget_duration\": \"$GUI_PERIOD\"}")"
 if [ -n "$RESPONSE" ] && ! printf '%s' "$RESPONSE" | grep -qi '"error"'; then
   echo "Chat (Open WebUI) key limits: $GUI_RPM requests/min, $GUI_PARALLEL at a time, $GUI_BUDGET credits per $GUI_PERIOD."
 else

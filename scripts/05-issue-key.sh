@@ -14,7 +14,7 @@ ALIAS="${1:?Usage: $0 <key-alias> [monthly-budget] [duration] [models]}"
 # catch runaway scripts, not to ration people.
 BUDGET="${2:-10}"
 DURATION="${3:-90d}"
-MODELS="${4:-qwen}"
+MODELS="${4:-qwen,qwen-fast-100k,qwen-deep-100k,qwen-fast-1m,qwen-deep-1m}"
 BUDGET_PERIOD="${BUDGET_PERIOD:-30d}"
 # Fairness limits per key: requests per minute, and requests running at the same time.
 RPM_LIMIT="${RPM_LIMIT:-10}"

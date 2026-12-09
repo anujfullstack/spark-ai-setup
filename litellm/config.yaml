@@ -11,6 +11,51 @@ model_list:
       input_cost_per_token: 0.0000002
       output_cost_per_token: 0.0000008
 
+  # Four modes of the same model (one vLLM engine, no extra memory). Settings follow
+  # the Qwen4 model card: thinking is switched per request with enable_thinking, and
+  # each mode uses the card's recommended sampling. The context cap per mode is
+  # enforced by LiteLLM (max_input_tokens + enable_pre_call_checks below); the engine
+  # itself must allow the largest one (MAX_MODEL_LEN=1048576 in 02-run-vllm.sh).
+  - model_name: qwen-fast-100k        # everyday: emails, translation, summaries
+    litellm_params: &fast
+      model: openai/qwen
+      api_base: http://vllm-qwen:8000/v1
+      api_key: "dummy"
+      input_cost_per_token: 0.0000002
+      output_cost_per_token: 0.0000008
+      temperature: 0.7
+      top_p: 0.8
+      presence_penalty: 1.5
+      extra_body:
+        top_k: 20
+        chat_template_kwargs:
+          enable_thinking: false
+    model_info:
+      max_input_tokens: 100000
+  - model_name: qwen-deep-100k        # analysis, calculations, tricky questions
+    litellm_params: &deep
+      model: openai/qwen
+      api_base: http://vllm-qwen:8000/v1
+      api_key: "dummy"
+      input_cost_per_token: 0.0000002
+      output_cost_per_token: 0.0000008
+      temperature: 1.0
+      top_p: 0.95
+      extra_body:
+        top_k: 20
+        chat_template_kwargs:
+          enable_thinking: true
+    model_info:
+      max_input_tokens: 100000
+  - model_name: qwen-fast-1m          # very long documents, quick answer
+    litellm_params: *fast
+    model_info:
+      max_input_tokens: 1000000
+  - model_name: qwen-deep-1m          # very long documents, careful analysis
+    litellm_params: *deep
+    model_info:
+      max_input_tokens: 1000000
+
   # Llama is opt-in (RUN_LLAMA=1 ./02-run-vllm.sh) and off by default - only Qwen4-35B-A3B
   # runs out of the box. Uncomment this block once Llama is actually running, otherwise
   # LiteLLM's own health check against an unreachable backend can be noisy on startup.
@@ -19,6 +64,11 @@ model_list:
   #     model: openai/llama
   #     api_base: http://vllm-llama:8000/v1
   #     api_key: "dummy"
+
+router_settings:
+  # Rejects a request that is longer than its mode's max_input_tokens before it
+  # reaches the engine, so a 100k mode really stops at 100k.
+  enable_pre_call_checks: true
 
 general_settings:
   # Lets LiteLLM attribute GUI spend per actual logged-in Open WebUI person, even though
