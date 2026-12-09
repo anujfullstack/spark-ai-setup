@@ -19,7 +19,23 @@ if [ ! -f .env ]; then
   echo "regenerated, every previously-issued key becomes unreadable."
 fi
 
-LITELLM_ENV_FILE=.env docker compose up -d
+# Only the gateway (its Postgres comes up via depends_on). Caddy and Open WebUI are
+# started by 04 and 07 - starting them here would bring Open WebUI up before its
+# LiteLLM service key exists.
+LITELLM_ENV_FILE=.env docker compose up -d litellm
+
+echo "Waiting for LiteLLM to report healthy (first start runs DB migrations)..."
+for _ in $(seq 1 60); do
+  if curl -fsS -o /dev/null http://localhost:4000/health/liveliness 2>/dev/null; then
+    echo "LiteLLM is up."
+    break
+  fi
+  sleep 5
+done
+curl -fsS -o /dev/null http://localhost:4000/health/liveliness 2>/dev/null || {
+  echo "LiteLLM did not come up within 5 minutes - check: docker compose logs litellm" >&2
+  exit 1
+}
 
 echo
 echo "LiteLLM Proxy starting on http://$(hostname):4000"

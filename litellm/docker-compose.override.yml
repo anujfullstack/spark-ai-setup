@@ -1,9 +1,14 @@
 services:
   litellm:
+    # Upstream now publishes to docker.litellm.ai. If Cisco Umbrella blocks it, set
+    # LITELLM_IMAGE=ghcr.io/berriai/litellm:main-stable in litellm/.env and re-run 03.
+    image: ${LITELLM_IMAGE:-docker.litellm.ai/berriai/litellm:main-stable}
+    restart: unless-stopped
+    # Upstream's own documented way to load a config file (commented out in its
+    # docker-compose.yml): pass --config and mount the file read-only.
+    command: ["--config", "/app/config.yaml"]
     volumes:
-      - ./config.yaml:/app/config.yaml
-    environment:
-      - LITELLM_CONFIG_PATH=/app/config.yaml
+      - ./config.yaml:/app/config.yaml:ro
 
   caddy:
     image: caddy:2-alpine
